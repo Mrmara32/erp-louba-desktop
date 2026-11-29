@@ -127,6 +127,22 @@ jobs:
             echo "Conservez cette ligne : elle relie l'identifiant au client."
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Intégrité : si le secret INTEGRITE_CLE_PRIVEE_B64 existe, l'installation est signée (voir signer_integrite.py) et le marqueur
+      # « exigée » est compilé dans le serveur (retirer la liste signée n'évite alors pas le contrôle). Sans secret : fabrication sans
+      # contrôle d'intégrité, signalée dans le résumé du lancement.
+      - name: Marqueur d'intégrité exigée
+        if: env.EDITION == 'complete'
+        shell: bash
+        env:
+          INTEGRITE_CLE_PRIVEE_B64: ${{ secrets.INTEGRITE_CLE_PRIVEE_B64 }}
+        run: |
+          if [ -n "$INTEGRITE_CLE_PRIVEE_B64" ]; then
+            printf 'EXIGEE = True\n' > erp_project/licences/integrite_exigee.py
+            echo "INTEGRITE_ACTIVE=1" >> "$GITHUB_ENV"
+          else
+            echo "### Contrôle d'intégrité NON activé (secret INTEGRITE_CLE_PRIVEE_B64 absent)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Protéger le code du serveur (compilation)
         if: env.EDITION == 'complete'
         shell: bash
@@ -157,6 +173,17 @@ jobs:
           autres=$(find dist -path '*erp_project*' -name '*.py' ! -path '*/migrations/*' ! -name '__init__.py' ! -name 'apps.py' ! -name 'manage.py' ! -name 'settings*.py' ! -name 'urls.py' ! -name 'wsgi.py' ! -name 'asgi.py' ! -name 'setup.py' ! -name 'gunicorn.conf.py' | head -20)
           if [ -n "$autres" ]; then echo "Sources Python lisibles non prévues :"; echo "$autres"; exit 1; fi
           echo "OK : seuls les fichiers de configuration prévus restent lisibles."
+
+      - name: Signer la liste d'intégrité de l'installation
+        if: env.EDITION == 'complete' && env.INTEGRITE_ACTIVE == '1'
+        shell: bash
+        env:
+          INTEGRITE_CLE_PRIVEE_B64: ${{ secrets.INTEGRITE_CLE_PRIVEE_B64 }}
+        run: |
+          cd erp-desktop
+          python -m pip install cryptography
+          python signer_integrite.py dist/ERP-Compta-Logistique
+          test -f dist/ERP-Compta-Logistique/manifeste_integrite.json
 
       # Equivalent macOS de l'installeur Inno Setup (Windows) : Inno Setup
       # est un outil strictement Windows, il n'existe aucune version macOS.
