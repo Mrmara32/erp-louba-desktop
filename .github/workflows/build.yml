@@ -174,6 +174,25 @@ jobs:
           if [ -n "$autres" ]; then echo "Sources Python lisibles non prévues :"; echo "$autres"; exit 1; fi
           echo "OK : seuls les fichiers de configuration prévus restent lisibles."
 
+      # Signature de code Windows (Authenticode), UNIQUEMENT si un certificat est fourni en secrets (WINDOWS_CERT_PFX_B64 et WINDOWS_CERT_MOT_DE_PASSE).
+      # Placée AVANT la liste d'intégrité (qui empreint l'exécutable déjà signé). Sans certificat : étape ignorée, fabrication inchangée.
+      - name: Signer l'exécutable (Authenticode, si certificat)
+        if: matrix.os == 'windows-latest' && env.EDITION == 'complete'
+        shell: pwsh
+        env:
+          CERT_B64: ${{ secrets.WINDOWS_CERT_PFX_B64 }}
+          CERT_MDP: ${{ secrets.WINDOWS_CERT_MOT_DE_PASSE }}
+        run: |
+          if (-not $env:CERT_B64) { Write-Output "Authenticode : aucun certificat fourni, exécutable non signé."; "### Exécutable NON signé (Authenticode) : aucun certificat" | Out-File -Append $env:GITHUB_STEP_SUMMARY; exit 0 }
+          $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
+          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          & $signtool sign /f $pfx /p $env:CERT_MDP /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "erp-desktop\dist\ERP-Compta-Logistique\ERP-Compta-Logistique.exe"
+          $code = $LASTEXITCODE
+          Remove-Item $pfx -Force
+          if ($code -ne 0) { exit $code }
+          & $signtool verify /pa "erp-desktop\dist\ERP-Compta-Logistique\ERP-Compta-Logistique.exe"
+
       - name: Signer la liste d'intégrité de l'installation
         if: env.EDITION == 'complete' && env.INTEGRITE_ACTIVE == '1'
         shell: bash
@@ -259,6 +278,23 @@ jobs:
             Write-Output "::error title=Inno Setup (code $code)::$fin"
             exit $code
           }
+
+      - name: Signer l'installeur (Authenticode, si certificat)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        env:
+          CERT_B64: ${{ secrets.WINDOWS_CERT_PFX_B64 }}
+          CERT_MDP: ${{ secrets.WINDOWS_CERT_MOT_DE_PASSE }}
+        run: |
+          $setup = "erp-desktop\installer_output\ERP-Compta-Logistique-Setup.exe"
+          if (-not $env:CERT_B64 -or -not (Test-Path $setup)) { Write-Output "Authenticode : installeur non signé (pas de certificat ou pas d'installeur)."; exit 0 }
+          $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
+          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          & $signtool sign /f $pfx /p $env:CERT_MDP /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $setup
+          $code = $LASTEXITCODE
+          Remove-Item $pfx -Force
+          exit $code
 
       - name: Renommer l'artefact selon la plateforme
         shell: bash
