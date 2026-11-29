@@ -268,6 +268,18 @@ def _charger_token_local():
     return None
 
 
+def _arreter_avec_message(titre, message):
+    """Affiche un message bloquant (boîte Windows, sinon console) puis quitte : l'installation n'est plus celle fournie par l'éditeur."""
+    print(f"[intégrité] {titre} : {message}")
+    try:
+        if os.name == "nt":
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, message, titre, 0x10)
+    except Exception:  # noqa: BLE001 - la console suffit
+        pass
+    sys.exit(1)
+
+
 def demarrer_django_local(host="127.0.0.1"):
     """
     Lance le backend Django en mode offline (settings_offline) via waitress.
@@ -288,6 +300,15 @@ def demarrer_django_local(host="127.0.0.1"):
 
     erp_project_dir = os.path.join(BASE_DIR, "erp_project")
     sys.path.insert(0, erp_project_dir)
+
+    # Intégrité de l'installation (édition complète) : la liste signée à la fabrication doit correspondre aux fichiers présents.
+    # Un fichier modifié ou supprimé arrête le démarrage avec un message clair (voir licences/integrite.py). Ignoré hors exécutable fabriqué.
+    if getattr(sys, "frozen", False):
+        try:
+            from licences.integrite import IntegriteRompue, controler_installation
+            controler_installation(BASE_DIR)
+        except IntegriteRompue as e:
+            _arreter_avec_message("Installation modifiée", str(e))
 
     import django
     django.setup()
