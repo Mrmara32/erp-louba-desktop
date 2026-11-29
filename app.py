@@ -605,6 +605,28 @@ def _surveiller_coupure_internet(config, fenetre):
         return
 
 
+def _surveiller_vpn(config, fenetre):
+    """Tant qu'un VPN est actif, la fenêtre n'affiche pas le serveur : elle montre un message. Dès que le VPN est coupé, le serveur est rechargé.
+    Seulement quand la fenêtre parle au serveur en ligne : le serveur local du poste (hors ligne) ne dépend pas de ce contrôle."""
+    import time
+    import garde_vpn
+    bloque = False
+    while True:
+        try:
+            vpn = garde_vpn.vpn_actif()
+            if vpn and not bloque:
+                print(f"[vpn] VPN actif ({vpn}) : communication avec le serveur suspendue.")
+                fenetre.load_html(garde_vpn.PAGE_VPN)
+                bloque = True
+            elif not vpn and bloque:
+                print("[vpn] VPN coupé : reprise.")
+                fenetre.load_url(config["url"])
+                bloque = False
+        except Exception:
+            pass
+        time.sleep(8)
+
+
 def _preparer_hors_ligne_en_arriere_plan(config):
     """
     Mode 2 (en ligne) : démarre le serveur Django local puis le worker de
@@ -663,7 +685,8 @@ _PAGE_SANS_RESEAU = """<!doctype html><meta charset="utf-8"><title>ERP GROUPE AC
 def _ouvrir_client_leger(config):
     """Client léger : coquille de fenêtre vers le serveur en ligne. Toute la logique (et la licence) reste côté serveur."""
     if internet_disponible(config["serveur_backend"]):
-        creer_fenetre(config, url=config["url"])
+        fenetre = creer_fenetre(config, url=config["url"])
+        threading.Thread(target=_surveiller_vpn, args=(config, fenetre), daemon=True).start()
     else:
         webview.create_window(title=config["title"], html=_PAGE_SANS_RESEAU, width=700, height=480)
     webview.start()
@@ -730,6 +753,7 @@ def main():
         threading.Thread(
             target=_surveiller_coupure_internet, args=(config, fenetre), daemon=True
         ).start()
+        threading.Thread(target=_surveiller_vpn, args=(config, fenetre), daemon=True).start()
         webview.start()
         return
 
