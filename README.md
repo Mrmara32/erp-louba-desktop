@@ -171,4 +171,5 @@ Les vidéos pédagogiques (présentation, inscription, séries, exercices et une
 <https://actifmarket.net/formation> et dans le menu **Aide > Vidéos de formation** de l'application. Chaque version publiée
 (onglet Releases) les joint en deux archives ZIP, et l'image `ERP-GROUPE-ACTIFSYS-Pack-Installation.iso` regroupe les
 installateurs (Windows, macOS, Linux, Android) et toutes les vidéos pour une installation sans téléchargement séparé.
+Au 13 décembre 2026, plus de 125 vidéos existent (tous les écrans, les 21 espaces métier, les parcours restaurant et pharmacie, le site de bienvenue, la liaison à ACTIF Market). Elles sont lues depuis YouTube (non répertoriées) ; une édition hors ligne doit donc, pour lire les vidéos, disposer d'internet ou de l'archive vidéo jointe à la version.
 L'application elle-même reste connectée au serveur en ligne : une connexion internet est nécessaire pour travailler.
